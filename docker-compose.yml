@@ -1,0 +1,58 @@
+name: signalguard-local
+
+x-database-credentials: &database-credentials
+  POSTGRES_DB: signalguard
+  POSTGRES_USER: signalguard
+  POSTGRES_PASSWORD: signalguard
+
+x-service-guardrails: &service-guardrails
+  restart: unless-stopped
+  networks: [quality-plane]
+  security_opt: [no-new-privileges:true]
+
+services:
+  quality-database:
+    <<: *service-guardrails
+    image: postgres:17-alpine
+    environment: *database-credentials
+    command: [postgres, -c, timezone=UTC, -c, max_connections=120]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready --dbname=signalguard --username=signalguard"]
+      start_period: 5s
+      interval: 4s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - type: volume
+        source: quality-database
+        target: /var/lib/postgresql/data
+  quality-api:
+    <<: *service-guardrails
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args: { TARGETOS: linux }
+    environment:
+      HTTP_ADDRESS: :8080
+      DATABASE_URL: postgres://signalguard:signalguard@quality-database:5432/signalguard?sslmode=disable
+      TOKEN_SIGNING_KEY: local-compose-signing-key-change-me
+      ALLOWED_ORIGIN: http://localhost:5173
+      DATA_DIRECTORY: /app/var/data
+    depends_on:
+      quality-database: { condition: service_healthy }
+    ports:
+      - { target: 8080, published: "8080", protocol: tcp }
+    read_only: true
+    tmpfs: [/tmp:size=32m,mode=1777]
+    volumes:
+      - type: volume
+        source: quality-files
+        target: /app/var/data
+
+networks:
+  quality-plane:
+    name: signalguard-quality-plane
+
+volumes:
+  quality-database:
+  quality-files:
