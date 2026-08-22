@@ -1,0 +1,17 @@
+DROP TABLE IF EXISTS outbox_messages;
+DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS audit_entries;
+DROP TABLE IF EXISTS score_lineage;
+DROP TABLE IF EXISTS gate_access_records;
+DROP TABLE IF EXISTS consumers;
+DROP TABLE IF EXISTS daily_reports;
+DROP TABLE IF EXISTS quarantine_items;
+DROP TABLE IF EXISTS anomaly_verdicts;
+DROP TABLE IF EXISTS quality_scores;
+DROP TABLE IF EXISTS observations;
+DROP TABLE IF EXISTS rule_versions;
+DROP TABLE IF EXISTS sensor_schemas;
+DROP TABLE IF EXISTS sensors;
+DROP TABLE IF EXISTS data_sources;
+DROP TABLE IF EXISTS tenants;
