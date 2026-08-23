@@ -20,6 +20,7 @@ type Consumer struct {
 
 type AccessRecord struct {
 	ID          string               `json:"id"`
+	TenantID    string               `json:"tenant_id"`
 	ConsumerID  string               `json:"consumer_id"`
 	SensorID    string               `json:"sensor_id"`
 	Decision    quality.GateDecision `json:"decision"`

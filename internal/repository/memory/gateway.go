@@ -26,15 +26,10 @@ func (s *Store) GetConsumer(ctx context.Context, tenantID, id string) (gateway.C
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	item, ok := s.consumers[key(tenantID, id)]
-	if ok {
-		return item, nil
+	if !ok {
+		return gateway.Consumer{}, ErrNotFound
 	}
-	for _, candidate := range s.consumers {
-		if candidate.ID == id {
-			return candidate, nil
-		}
-	}
-	return gateway.Consumer{}, ErrNotFound
+	return item, nil
 }
 func (s *Store) SaveAccessRecord(ctx context.Context, item gateway.AccessRecord) error {
 	if err := ctx.Err(); err != nil {

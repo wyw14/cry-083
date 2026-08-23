@@ -156,6 +156,7 @@ CREATE TABLE consumers (
 );
 
 CREATE TABLE gate_access_records (
+    tenant_id text NOT NULL REFERENCES tenants(id),
     id text PRIMARY KEY,
     consumer_id text NOT NULL,
     sensor_id text NOT NULL,
@@ -165,7 +166,7 @@ CREATE TABLE gate_access_records (
     payload jsonb NOT NULL,
     requested_at timestamptz NOT NULL
 );
-CREATE INDEX gate_access_by_consumer ON gate_access_records(consumer_id,requested_at DESC);
+CREATE INDEX gate_access_by_consumer ON gate_access_records(tenant_id,consumer_id,requested_at DESC);
 
 CREATE TABLE score_lineage (
     tenant_id text NOT NULL REFERENCES tenants(id),

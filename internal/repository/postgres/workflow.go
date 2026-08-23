@@ -76,7 +76,7 @@ func (s *Store) SaveAccessRecord(ctx context.Context, item gateway.AccessRecord)
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `INSERT INTO gate_access_records(id,consumer_id,sensor_id,allowed,score_id,request_id,payload,requested_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, item.ID, item.ConsumerID, item.SensorID, item.Decision.Allowed, item.Decision.ScoreID, item.RequestID, payload, item.RequestedAt)
+	_, err = s.pool.Exec(ctx, `INSERT INTO gate_access_records(tenant_id,id,consumer_id,sensor_id,allowed,score_id,request_id,payload,requested_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, item.TenantID, item.ID, item.ConsumerID, item.SensorID, item.Decision.Allowed, item.Decision.ScoreID, item.RequestID, payload, item.RequestedAt)
 	return err
 }
 func (s *Store) SaveLineage(ctx context.Context, tenantID, scoreID string, item gateway.Lineage) error {

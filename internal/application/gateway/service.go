@@ -28,16 +28,29 @@ func NewService(repository Repository, clk clock.TimeSource, ids IDGenerator) *S
 }
 
 func (s *Service) Evaluate(ctx context.Context, tenantID, consumerID, scoreID, requestID string) (domain.AccessRecord, error) {
+	if tenantID == "" || consumerID == "" || scoreID == "" {
+		return domain.AccessRecord{}, errors.New("tenant, consumer and score are required")
+	}
+	// The gate decision and the access trail must be bound to the tenant that
+	// issued the request. The consumer and score are therefore loaded under the
+	// caller's tenant scope and rejected when they belong to another tenant,
+	// so a caller cannot reach another tenant's data by simply knowing its ids.
 	consumer, err := s.repository.GetConsumer(ctx, tenantID, consumerID)
 	if err != nil {
 		return domain.AccessRecord{}, fmt.Errorf("load consumer: %w", err)
 	}
+	if consumer.TenantID != tenantID {
+		return domain.AccessRecord{}, errors.New("consumer does not belong to requesting tenant")
+	}
 	if !consumer.Enabled {
 		return domain.AccessRecord{}, errors.New("consumer gate is disabled")
 	}
-	score, err := s.repository.GetScore(ctx, consumer.TenantID, scoreID)
+	score, err := s.repository.GetScore(ctx, tenantID, scoreID)
 	if err != nil {
 		return domain.AccessRecord{}, fmt.Errorf("load score: %w", err)
+	}
+	if score.TenantID != tenantID {
+		return domain.AccessRecord{}, errors.New("score does not belong to requesting tenant")
 	}
 	decision, err := quality.Decide(score, consumer.MinimumScore, s.clock.UTCNow())
 	if err != nil {
@@ -47,7 +60,7 @@ func (s *Service) Evaluate(ctx context.Context, tenantID, consumerID, scoreID, r
 		decision.Allowed = false
 		decision.ReasonCodes = append(decision.ReasonCodes, "consumer_rejects_marked_data")
 	}
-	record := domain.AccessRecord{ID: s.ids.New("access"), ConsumerID: consumerID, SensorID: score.SensorID, Decision: decision, RequestedAt: s.clock.UTCNow(), RequestID: requestID}
+	record := domain.AccessRecord{ID: s.ids.New("access"), TenantID: tenantID, ConsumerID: consumerID, SensorID: score.SensorID, Decision: decision, RequestedAt: s.clock.UTCNow(), RequestID: requestID}
 	if err := s.repository.SaveAccessRecord(ctx, record); err != nil {
 		return domain.AccessRecord{}, err
 	}
