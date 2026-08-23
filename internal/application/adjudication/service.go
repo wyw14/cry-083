@@ -61,6 +61,13 @@ func (s *Service) Decide(ctx context.Context, tenantID, scoreID, actorID, reques
 func signalsForTarget(sensorID string, signals []domain.Signal) []domain.Signal {
 	selected := make([]domain.Signal, 0, len(signals))
 	for _, signal := range signals {
+		// Cross-sensor co-movement signals describe the correlated group rather
+		// than a single sensor, so they must reach the decision regardless of
+		// which neighbour identifier they were filed under.
+		if signal.Kind == "range_shift" && signal.Correlated >= 2 {
+			selected = append(selected, signal)
+			continue
+		}
 		if signal.SensorID != sensorID {
 			continue
 		}
