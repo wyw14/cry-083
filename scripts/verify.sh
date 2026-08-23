@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+test -z "$(gofmt -l $(find . -name '*.go' -not -path './web/node_modules/*'))"
+go test ./...
+go vet ./...
+(cd web && npm test && npm run typecheck && npm run build)
