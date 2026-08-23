@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/wyw14/cry-083/internal/domain/audit"
 	domain "github.com/wyw14/cry-083/internal/domain/rules"
@@ -81,6 +82,9 @@ func (s *Service) ReplayAndValidate(ctx context.Context, tenantID, versionID str
 	}
 	if matchedExpectations == 0 {
 		return domain.Version{}, results, errors.New("fixed replay did not produce any expected result")
+	}
+	if len(mismatchedCases) > 0 {
+		return domain.Version{}, results, fmt.Errorf("fixed replay mismatched %d case(s): %s", len(mismatchedCases), strings.Join(mismatchedCases, ", "))
 	}
 	payload, err := json.Marshal(struct {
 		Version    string

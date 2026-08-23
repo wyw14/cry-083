@@ -115,8 +115,11 @@ func (v *Version) MarkValidated(replayDigest string) error {
 }
 
 func (v *Version) Publish(now time.Time) error {
-	if v.Status == Retired {
-		return errors.New("retired rules cannot be published")
+	if v.Status != Validated {
+		if v.Status == Published {
+			return errors.New("rule version is already published")
+		}
+		return fmt.Errorf("only validated rule versions can be published, current status is %q", v.Status)
 	}
 	published := now.UTC()
 	v.Status = Published
