@@ -1,0 +1,205 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SignalGuard Sensor Quality API",
+    "version": "1.0.0",
+    "description": "Offline API for sensor observation intake, event-time quality scoring, anomaly adjudication and downstream gates."
+  },
+  "servers": [
+    { "url": "http://localhost:8080/api/v1", "description": "Local application" }
+  ],
+  "tags": [
+    { "name": "identity" },
+    { "name": "catalog" },
+    { "name": "quality" },
+    { "name": "governance" }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": ["identity"],
+        "operationId": "login",
+        "summary": "Exchange local credentials for access and refresh tokens",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/TokensIssued" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/sources": {
+      "post": {
+        "tags": ["catalog"],
+        "operationId": "createSource",
+        "summary": "Register an attributed data source",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SourceRegistration" } } }
+        },
+        "responses": {
+          "201": { "description": "Source registered" },
+          "422": { "$ref": "#/components/responses/BusinessError" }
+        }
+      }
+    },
+    "/sensors": {
+      "post": {
+        "tags": ["catalog"],
+        "operationId": "registerSensor",
+        "summary": "Register a sensor together with its first schema version",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "201": { "description": "Sensor registered" } }
+      }
+    },
+    "/rules": {
+      "post": {
+        "tags": ["quality"],
+        "operationId": "createRuleDraft",
+        "summary": "Create an immutable draft rule version",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "201": { "description": "Draft created" } }
+      }
+    },
+    "/rules/{id}/replay": {
+      "post": {
+        "tags": ["quality"],
+        "operationId": "replayRule",
+        "summary": "Validate a rule version against fixed replay cases",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/ResourceId" }],
+        "responses": { "200": { "description": "Replay evidence accepted" } }
+      }
+    },
+    "/rules/{id}/publish": {
+      "post": {
+        "tags": ["quality"],
+        "operationId": "publishRule",
+        "summary": "Publish a replay-validated rule version",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/ResourceId" }],
+        "responses": { "200": { "description": "Rule version published" } }
+      }
+    },
+    "/observations:ingest": {
+      "post": {
+        "tags": ["quality"],
+        "operationId": "ingestObservations",
+        "summary": "Store stream or batch observations in the immutable raw zone",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "responses": {
+          "202": { "description": "Accepted observations, including marked input, were retained" },
+          "409": { "description": "The idempotency key is already bound to another digest" }
+        }
+      }
+    },
+    "/quality/scores": {
+      "post": {
+        "tags": ["quality"],
+        "operationId": "computeQualityScore",
+        "summary": "Close an event-time window and compute a deterministic score",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "201": { "description": "Version-bound score created" } }
+      }
+    },
+    "/quality/scores/{id}/adjudicate": {
+      "post": {
+        "tags": ["governance"],
+        "operationId": "adjudicateScore",
+        "summary": "Classify findings as a business event or collection failure",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/ResourceId" }],
+        "responses": { "201": { "description": "Attributable verdict stored" } }
+      }
+    },
+    "/quarantine": {
+      "post": {
+        "tags": ["governance"],
+        "operationId": "openQuarantine",
+        "summary": "Isolate a marked observation while preserving raw evidence",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "201": { "description": "Quarantine review opened" } }
+      }
+    },
+    "/quarantine/{id}/reprocess": {
+      "post": {
+        "tags": ["governance"],
+        "operationId": "reprocessQuarantine",
+        "summary": "Append a new result version after approved review",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/ResourceId" }],
+        "responses": { "201": { "description": "A new result version was appended" } }
+      }
+    },
+    "/gate/{consumer_id}/scores/{score_id}": {
+      "get": {
+        "tags": ["governance"],
+        "operationId": "evaluateConsumerGate",
+        "summary": "Evaluate a tenant-scoped downstream quality gate",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "consumer_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "score_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Consumption is allowed" },
+          "422": { "description": "Consumption is blocked or degraded" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "parameters": {
+      "ResourceId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+      "IdempotencyKey": { "name": "X-Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "minLength": 1 } }
+    },
+    "schemas": {
+      "LoginRequest": {
+        "type": "object",
+        "required": ["tenant_id", "email", "password"],
+        "properties": {
+          "tenant_id": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "format": "password" }
+        }
+      },
+      "SourceRegistration": {
+        "type": "object",
+        "required": ["name", "protocol", "reason"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "protocol": { "type": "string", "enum": ["http", "mqtt-local", "file"] },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "required": ["code", "message", "fields", "request_id"],
+        "properties": {
+          "code": { "type": "string" },
+          "message": { "type": "string" },
+          "fields": { "type": "object", "additionalProperties": { "type": "string" } },
+          "request_id": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "TokensIssued": { "description": "Short-lived access and rotatable refresh tokens were issued" },
+      "Unauthorized": {
+        "description": "Authentication failed",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "$ref": "#/components/schemas/ErrorDetail" } } } } }
+      },
+      "BusinessError": {
+        "description": "A stable business rule rejected the transition",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "$ref": "#/components/schemas/ErrorDetail" } } } } }
+      }
+    }
+  }
+}
