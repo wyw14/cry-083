@@ -1,0 +1,14 @@
+services:
+  quality-api:
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+  quality-database:
+    restart: unless-stopped
