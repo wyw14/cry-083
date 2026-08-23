@@ -37,7 +37,7 @@ func BuildDaily(id, tenantID string, day time.Time, digest string, total, health
 	}
 	start := time.Date(day.UTC().Year(), day.UTC().Month(), day.UTC().Day(), 0, 0, 0, 0, time.UTC)
 	end := start.Add(24 * time.Hour)
-	ordered := firstIssueRows(issues, total)
+	ordered := aggregateIssueRows(issues, total)
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].Count != ordered[j].Count {
 			return ordered[i].Count > ordered[j].Count
@@ -51,27 +51,55 @@ func BuildDaily(id, tenantID string, day time.Time, digest string, total, health
 	}, nil
 }
 
-func firstIssueRows(issues []IssueSummary, total int) []IssueSummary {
-	byKind := make(map[string]IssueSummary, len(issues))
+// aggregateIssueRows collapses per-sensor issue rows into one summary per issue
+// kind. The same quality problem often surfaces across several sensors in a day;
+// each sensor contributes its own row from the generator, so we must merge them
+// rather than keep only the first one encountered. Otherwise the merged Count,
+// SensorCount and AffectedRatio reflect just a single sensor, which both
+// understates the blast radius and skews the severity-based ranking.
+func aggregateIssueRows(issues []IssueSummary, total int) []IssueSummary {
+	type acc struct {
+		count   int
+		sensors map[string]struct{}
+		trend   string
+	}
+	byKind := make(map[string]*acc)
 	kinds := make([]string, 0, len(issues))
 	for _, issue := range issues {
 		if issue.Kind == "" || issue.Count <= 0 {
 			continue
 		}
-		if _, exists := byKind[issue.Kind]; exists {
-			continue
+		entry, exists := byKind[issue.Kind]
+		if !exists {
+			entry = &acc{sensors: make(map[string]struct{})}
+			byKind[issue.Kind] = entry
+			kinds = append(kinds, issue.Kind)
+			entry.trend = issue.Trend
 		}
-		issue.SensorIDs = unique(issue.SensorIDs)
-		issue.SensorCount = len(issue.SensorIDs)
-		if total > 0 {
-			issue.AffectedRatio = float64(issue.SensorCount) / float64(total)
+		entry.count += issue.Count
+		for _, sensorID := range issue.SensorIDs {
+			if sensorID == "" {
+				continue
+			}
+			entry.sensors[sensorID] = struct{}{}
 		}
-		byKind[issue.Kind] = issue
-		kinds = append(kinds, issue.Kind)
 	}
 	result := make([]IssueSummary, 0, len(kinds))
 	for _, kind := range kinds {
-		result = append(result, byKind[kind])
+		entry := byKind[kind]
+		sensorIDs := make([]string, 0, len(entry.sensors))
+		for sensorID := range entry.sensors {
+			sensorIDs = append(sensorIDs, sensorID)
+		}
+		sensorIDs = unique(sensorIDs)
+		summary := IssueSummary{
+			Kind: kind, Count: entry.count, SensorIDs: sensorIDs,
+			SensorCount: len(sensorIDs), Trend: entry.trend,
+		}
+		if total > 0 {
+			summary.AffectedRatio = float64(summary.SensorCount) / float64(total)
+		}
+		result = append(result, summary)
 	}
 	return result
 }
